@@ -63,13 +63,19 @@
     $("rate").classList.remove("hidden");
   }
 
+  let advancing = null;
   function vote(v) {
+    if (advancing) return; // ignore extra taps while moving on
     votes[last] = v;
     localStorage.setItem("jokeVotes", JSON.stringify(votes));
     showRate();
+    // Flash the picked button briefly, then move on to the next joke.
+    advancing = setTimeout(show, 600);
   }
 
   function show() {
+    clearTimeout(advancing);
+    advancing = null;
     let i;
     do { i = Math.floor(Math.random() * JOKES.length); } while (i === last && JOKES.length > 1);
     last = i;

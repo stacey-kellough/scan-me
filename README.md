@@ -1,7 +1,8 @@
 # Dad Joke QR
 
 Scan the QR code, get a random dad joke. Tap **Tell me** for the punchline, then rate it
-👍 / 👎 / ❤️ (heart = exceptionally good). **Another one** shows a new joke.
+👍 / 👎 / ❤️ (heart = exceptionally good); rating moves on to a new joke automatically.
+**Another one** skips to a new joke without rating.
 
 Live site: https://stacey-kellough.github.io/scan-me/ (GitHub Pages, `main` branch, repo root)
 
