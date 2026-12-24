@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffd84d" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14182b" media="(prefers-color-scheme: dark)">
 <title>Dad Joke</title>
 <style>
+  :root { color-scheme: light dark; }
   * { box-sizing: border-box; margin: 0; }
   body {
     min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
@@ -33,6 +37,16 @@
   }
   .rate button:active { transform: none; }
   .rate button.picked { opacity: 1; background: #ffd84d; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #14182b; color: #fff6d6; }
+    .card { background: #20263f; border-color: #ffd84d; box-shadow: 0 6px 0 #080a14; }
+    .punch { color: #ff6b5e; }
+    button { background: #ffd84d; color: #111; border-color: #ffd84d; box-shadow: 0 6px 0 #a8861a; }
+    button:active { box-shadow: 0 2px 0 #a8861a; }
+    button.reveal { background: #ff6b5e; color: #111; border-color: #ff6b5e; box-shadow: 0 6px 0 #a83a30; }
+    .rate button { background: #2c3454; border-color: #fff6d6; box-shadow: none; opacity: .75; }
+    .rate button.picked { background: #ffd84d; border-color: #ffd84d; opacity: 1; }
+  }
 </style>
 </head>
 <body>

@@ -3,12 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Dad Joke</title>
+<style>
+  body { background: #ffd84d; }
+  @media (prefers-color-scheme: dark) { body { background: #14182b; } }
+</style>
 <script>
   const q = new URLSearchParams(location.search);
   q.set("v", Date.now());
   location.replace("joke.html?" + q);
 </script>
 </head>
-<body style="background:#ffd84d"></body>
+<body></body>
 </html>
