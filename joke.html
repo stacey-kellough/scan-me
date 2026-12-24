@@ -34,9 +34,13 @@
   form, #answered { display: flex; flex-direction: column; align-items: center; gap: 18px; }
   .label { font: bold 15px Arial, sans-serif; opacity: .7; }
   .mine { font: 19px Arial, sans-serif; overflow-wrap: anywhere; }
-  #answers { width: 100%; text-align: left; font: 18px/1.35 Arial, sans-serif; }
+  #answers { width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: left; font: 18px/1.35 Arial, sans-serif; }
   #answers:empty { display: none; }
-  #answers p { padding: 12px 0; border-top: 2px solid rgba(128,128,128,.35); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  #answers p { /* chat bubbles: theirs on the left, yours on the right */
+    align-self: flex-start; max-width: 85%; padding: 10px 14px; border-radius: 16px 16px 16px 4px;
+    background: #e4ebfa; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+  }
+  #answers p.me { align-self: flex-end; border-radius: 16px 16px 4px 16px; background: #ffd84d; color: #111; }
   #answers b { display: block; font-size: 15px; opacity: .75; }
   textarea { resize: none; }
   input, textarea {
@@ -66,6 +70,8 @@
     button { background: #ffd84d; color: #111; border-color: #ffd84d; box-shadow: 0 6px 0 #a8861a; }
     button:active { box-shadow: 0 2px 0 #a8861a; }
     button.reveal { background: #ff6b5e; color: #111; border-color: #ff6b5e; box-shadow: 0 6px 0 #a83a30; }
+    #answers p { background: #343d63; }
+    #answers p.me { background: #ffd84d; }
     .rate button { background: #2c3454; border-color: #fff6d6; box-shadow: none; opacity: .75; }
     .rate button.picked { background: #ffd84d; border-color: #ffd84d; opacity: 1; }
   }
@@ -290,7 +296,7 @@
     toggle("qName", !today.has_name);
     $("mine").textContent = today.my_answer ? "You said: " + today.my_answer : "";
     $("showAnswers").textContent = "See what everyone said (" + today.count + ")";
-    toggle("showAnswers", true);
+    toggle("showAnswers", true); toggle("mine", true);
     $("answers").replaceChildren();
   }
   $("answerForm").onsubmit = async e => {
@@ -322,9 +328,10 @@
         const p = document.createElement("p"), b = document.createElement("b");
         b.textContent = a.mine ? a.name + " (you)" : a.name;
         p.append(b, a.text); // plain text, never HTML
+        p.classList.toggle("me", a.mine);
         return p;
       }));
-      toggle("showAnswers", false);
+      toggle("showAnswers", false); toggle("mine", false); // yours is in the list
     } catch (err) {
       console.error(err);
       $("qError").textContent = "Couldn't load the answers. Try again.";
