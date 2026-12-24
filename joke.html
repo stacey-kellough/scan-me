@@ -111,7 +111,7 @@
       </form>
       <div id="answered" class="hidden">
         <div class="mine" id="mine"></div>
-        <button id="showAnswers">See what everyone said</button>
+        <button id="showAnswers">Answers</button>
         <div id="answers"></div>
       </div>
       <div class="punch" id="qError" role="alert"></div>
@@ -264,7 +264,6 @@
     toggle("answered", !!today.my_answer);
     toggle("qName", !today.has_name);
     $("mine").textContent = today.my_answer ? "You said: " + today.my_answer : "";
-    $("showAnswers").textContent = "See what everyone said (" + today.count + ")";
     toggle("showAnswers", true); toggle("mine", true);
     $("answers").replaceChildren();
   }
@@ -280,7 +279,7 @@
       await call("answer_question", { p_key: family, p_visitor: visitor, p_day: today.day, p_text: text });
       const fresh = await loadToday().catch(() => null);
       if (fresh && fresh.day === today.day) today = fresh;
-      else today = { ...today, has_name: true, my_answer: text, count: today.count + 1 };
+      else today = { ...today, has_name: true, my_answer: text };
       renderQuestion();
     } catch (err) {
       console.error(err);
