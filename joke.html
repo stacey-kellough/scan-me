@@ -111,7 +111,6 @@
         <div class="mine" id="mine"></div>
         <button id="showAnswers">See what everyone said</button>
         <div id="answers"></div>
-        <button id="edit" class="quiet">Change my answer</button>
       </div>
       <div class="punch" id="qError" role="alert"></div>
     </div>
@@ -123,7 +122,6 @@
     </form>
     <div class="status" id="familyStatus" role="status"></div>
     <button id="suggest" class="quiet">Suggest a question</button>
-    <button id="moreJokes" class="quiet">More jokes</button>
   </section>
 
 <script>
@@ -233,8 +231,8 @@
     votes[last] = v;
     send(last, v);
     showRate();
-    // Flash the picked button briefly, then move on.
-    advancing = setTimeout(forward, 600);
+    // Flash the picked button briefly, then move on to the next joke.
+    advancing = setTimeout(show, 600);
   }
 
   function show() {
@@ -259,20 +257,14 @@
   $("up").onclick = () => vote("up");
   $("down").onclick = () => vote("down");
   $("heart").onclick = () => vote("heart");
-  $("next").onclick = () => forward();
+  $("next").onclick = show;
   show();
 
   // ---------- Family question of the day ----------
-  let today = null, jokesOnly = false;
-  // One joke, then the question. After "More jokes" it's jokes until they go back.
-  function forward() { if (family && !jokesOnly) openQuestion(); else show(); }
+  let today = null;
   const toggle = (id, on) => $(id).classList.toggle("hidden", !on);
   const place = where => where === "family" ? $("family").append($("lock")) : $("status").before($("lock"));
 
-  function labelJokeButtons() {
-    $("next").textContent = family && !jokesOnly ? "Skip to today's question" : "Another one";
-    toggle("toQuestion", family && jokesOnly);
-  }
   function loadToday() { return call("today_question", { p_key: family, p_visitor: visitor }); }
 
   async function openQuestion() {
@@ -313,18 +305,13 @@
       await call("answer_question", { p_key: family, p_visitor: visitor, p_day: today.day, p_text: text });
       const fresh = await loadToday().catch(() => null);
       if (fresh && fresh.day === today.day) today = fresh;
-      else today = { ...today, has_name: true, my_answer: text, count: today.count + (today.my_answer ? 0 : 1) };
+      else today = { ...today, has_name: true, my_answer: text, count: today.count + 1 };
       renderQuestion();
     } catch (err) {
       console.error(err);
       $("qError").textContent = "That didn't save. Try again.";
     }
     $("share").disabled = false;
-  };
-  $("edit").onclick = () => {
-    $("answer").value = today.my_answer;
-    toggle("answered", false); toggle("answerForm", true);
-    $("answer").focus();
   };
   $("showAnswers").onclick = async () => {
     $("showAnswers").disabled = true;
@@ -362,12 +349,10 @@
     }
     $("sendSuggestion").disabled = false;
   };
-  $("moreJokes").onclick = () => {
-    jokesOnly = true; labelJokeButtons(); place("main");
-    toggle("family", false); toggle("main", true); show(); scrollTo(0, 0);
-  };
-  $("toQuestion").onclick = () => openQuestion();
-  labelJokeButtons();
+  toggle("toQuestion", !!family);
+  $("toQuestion").onclick = () => { history.pushState("question", ""); openQuestion(); };
+  // The phone's back button or swipe returns to the jokes.
+  addEventListener("popstate", () => { toggle("family", false); toggle("main", true); place("main"); });
 </script>
 </body>
 </html>
