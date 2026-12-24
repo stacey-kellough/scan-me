@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title></title>
+<script>
+  // No family key on this phone or in the link: stay blank.
+  let key = location.hash.includes("family=");
+  try { key = key || localStorage.getItem("devJokeFamily"); } catch (e) {}
+  const q = new URLSearchParams(location.search);
+  q.set("v", Date.now());
+  if (key) location.replace("joke.html?" + q + location.hash); // the hash holds the family key, if any
+</script>
+</head>
+<body></body>
+</html>
