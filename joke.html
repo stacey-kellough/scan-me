@@ -38,6 +38,11 @@
   }
   #nameError:empty { display: none; }
   button.quiet, button.quiet:active { background: none; border: 0; box-shadow: none; color: inherit; padding: 6px; font-size: 18px; }
+  .lock {
+    font-size: 22px; border: 4px solid currentColor; border-radius: 14px; padding: 16px;
+    width: 100%; max-width: 360px; color: inherit; text-decoration: none;
+  }
+  .lock:active { opacity: .6; }
   .status { min-height: 20px; font: 16px Arial, sans-serif; }
   .rate { display: flex; justify-content: center; gap: 14px; }
   .rate button {
@@ -80,6 +85,7 @@
 
   <button id="reveal" class="reveal hidden">Tell me</button>
   <button id="next">Another one</button>
+  <a id="lock" class="lock hidden">🔒 Lock in</a>
   <div class="status" id="status" role="status"></div>
   </main>
 
@@ -92,6 +98,12 @@
   const API = "https://fabduuanpfexeupspsgz.supabase.co/rest/v1/rpc/";
   const KEY = "sb_publishable_1yBSStxjC84wr-HY71PF1g_ryb84_gy";
   const who = new URLSearchParams(location.search).get("who"); // personal QR code, if any
+  // Personal "Lock in" button: ?lock=<Foqos profile id> links to that profile, which toggles its block.
+  const lock = new URLSearchParams(location.search).get("lock");
+  if (/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(lock || "")) {
+    $("lock").href = "https://foqos.app/profile/" + lock;
+    $("lock").classList.remove("hidden");
+  }
   const votes = {}; // this visit only, to highlight the picked button
   try { localStorage.removeItem("jokeVotes"); } catch (e) {} // votes an older version kept on the phone
 
