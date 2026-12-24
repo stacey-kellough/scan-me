@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffd84d" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#14182b" media="(prefers-color-scheme: dark)">
-<title>Dad Joke</title>
+<meta name="robots" content="noindex">
+<title></title>
 <style>
   :root { color-scheme: light dark; }
+  /* Blank until the family key has been checked (see unlock() below). */
+  html:not(.open) body { background: Canvas !important; }
+  html:not(.open) body > :not(#offline) { display: none !important; }
   * { box-sizing: border-box; margin: 0; }
   body {
     min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
@@ -48,7 +50,7 @@
     background: transparent; border: 3px solid currentColor; border-radius: 10px;
     -webkit-user-select: text; user-select: text;
   }
-  #nameError:empty, #qError:empty, #suggestError:empty { display: none; }
+  #qError:empty, #suggestError:empty { display: none; }
   button.quiet, button.quiet:active { background: none; border: 0; box-shadow: none; color: inherit; padding: 6px; font-size: 18px; }
   .lock {
     font-size: 22px; border: 4px solid currentColor; border-radius: 14px; padding: 16px;
@@ -78,13 +80,7 @@
 </style>
 </head>
 <body>
-  <form class="card hidden" id="nameForm">
-    <label class="setup" for="name">What should we call you?</label>
-    <input id="name" maxlength="40" autocomplete="given-name" enterkeyhint="done">
-    <div class="punch" id="nameError" role="alert"></div>
-    <button id="save">Save</button>
-    <button id="skip" type="button" class="quiet">Skip</button>
-  </form>
+  <div id="offline" class="hidden">Couldn't connect. Reload to try again.</div>
 
   <main id="main">
   <div class="card">
@@ -154,30 +150,26 @@
       headers: { apikey: KEY, "Content-Type": "application/json", "Content-Profile": schema },
       body: JSON.stringify(args)
     });
-    if (!res.ok) throw new Error(fn + ": HTTP " + res.status);
+    if (!res.ok) {
+      const err = new Error(fn + ": HTTP " + res.status);
+      err.badKey = (await res.text().catch(() => "")).includes("Unknown family key");
+      throw err;
+    }
     return res.status === 204 ? null : res.json();
   }
 
   // Family QR code: #family=<key>. Everything after # stays on the phone and is only sent to Supabase,
-  // which checks it. The phone remembers it, and it's removed from the address bar so that
-  // sharing the page doesn't share the key.
+  // which checks it. Without a good key the page stays blank.
   let family = null;
   try { family = localStorage.getItem("jokeFamily"); } catch (e) {}
   const scanned = new URLSearchParams(location.hash.slice(1)).get("family");
-  if (/^[A-Za-z0-9_-]{16,64}$/.test(scanned || "")) {
-    family = scanned;
-    try {
-      localStorage.setItem("jokeFamily", family);
-      history.replaceState(null, "", location.pathname + location.search);
-    } catch (e) {}
-  }
+  if (/^[A-Za-z0-9_-]{16,64}$/.test(scanned || "")) family = scanned;
 
-  // Shared QR code: the phone keeps only a random id, so one phone = one visitor.
-  let visitor = null, firstVisit = false;
+  // The phone keeps only a random id, so one phone = one visitor.
+  let visitor = null;
   if (!who || family) {
     try { visitor = localStorage.getItem("jokeVisitor"); } catch (e) {}
     if (!visitor) {
-      firstVisit = true;
       const b = crypto.getRandomValues(new Uint8Array(16));
       b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; // standard random UUID
       visitor = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -199,30 +191,7 @@
     }
   }
 
-  // Ask for a name once: first scan of the shared code, or a personal code with no name yet.
-  function closeName() { $("nameForm").classList.add("hidden"); $("main").classList.remove("hidden"); }
-  function askName() { $("nameForm").classList.remove("hidden"); $("main").classList.add("hidden"); }
-  $("skip").onclick = () => { rememberVisitor(); closeName(); };
-  $("nameForm").onsubmit = async e => {
-    e.preventDefault();
-    const name = $("name").value.trim();
-    if (!name) { $("name").focus(); return; }
-    $("save").disabled = true;
-    try {
-      await (who ? call("set_my_name", { p_person: who, p_name: name }, "public")
-                 : call("name_visitor", { p_visitor: visitor, p_name: name }));
-      rememberVisitor();
-      closeName();
-    } catch (err) {
-      console.error(err);
-      $("nameError").textContent = "That didn't save. Try again, or skip.";
-    }
-    $("save").disabled = false;
-  };
-  // The family page asks for a name with the first answer instead.
-  if (family) rememberVisitor();
-  else if (firstVisit) askName();
-  else if (who) call("needs_name", { p_person: who }).then(ask => { if (ask) askName(); }).catch(console.error);
+  rememberVisitor();
 
   function showRate() {
     $("up").classList.toggle("picked", votes[last] === "up");
@@ -356,10 +325,49 @@
     }
     $("sendSuggestion").disabled = false;
   };
-  toggle("toQuestion", !!family);
+  toggle("toQuestion", true);
   $("toQuestion").onclick = () => { history.pushState("question", ""); openQuestion(); };
   // The phone's back button or swipe returns to the jokes.
   addEventListener("popstate", () => { toggle("family", false); toggle("main", true); place("main"); });
+
+  // ---------- Unlock ----------
+  const page = document.documentElement.classList;
+  function open() {
+    page.add("open");
+    document.title = "Dad Joke";
+    if (!document.querySelector("meta[name=theme-color]")) {
+      for (const [scheme, color] of [["light", "#ffd84d"], ["dark", "#14182b"]]) {
+        const m = document.createElement("meta");
+        m.name = "theme-color"; m.content = color; m.media = "(prefers-color-scheme: " + scheme + ")";
+        document.head.append(m);
+      }
+    }
+  }
+  async function unlock() {
+    if (!family) return; // stays blank
+    let known = false;
+    try { known = localStorage.getItem("jokeFamilyOk") === family; } catch (e) {}
+    if (known) open(); // checked before on this phone; check again in the background
+    try {
+      today = await loadToday();
+      try {
+        localStorage.setItem("jokeFamily", family);
+        localStorage.setItem("jokeFamilyOk", family);
+        // Take the key out of the address bar so sharing the page doesn't share the key.
+        history.replaceState(history.state, "", location.pathname + location.search);
+      } catch (e) {}
+      open();
+    } catch (e) {
+      if (e.badKey) { // wrong or replaced key: blank again
+        page.remove("open"); document.title = "";
+        try {
+          if (localStorage.getItem("jokeFamily") === family) localStorage.removeItem("jokeFamily");
+          if (localStorage.getItem("jokeFamilyOk") === family) localStorage.removeItem("jokeFamilyOk");
+        } catch (e2) {}
+      } else if (!known) toggle("offline", true);
+    }
+  }
+  unlock();
 </script>
 </body>
 </html>

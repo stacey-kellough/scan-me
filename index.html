@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Dad Joke</title>
-<style>
-  body { background: #ffd84d; }
-  @media (prefers-color-scheme: dark) { body { background: #14182b; } }
-</style>
+<meta name="robots" content="noindex">
+<title></title>
 <script>
+  // No family key on this phone or in the link: stay blank.
+  let key = location.hash.includes("family=");
+  try { key = key || localStorage.getItem("jokeFamily"); } catch (e) {}
   const q = new URLSearchParams(location.search);
   q.set("v", Date.now());
-  location.replace("joke.html?" + q + location.hash); // the hash holds the family key, if any
+  if (key) location.replace("joke.html?" + q + location.hash); // the hash holds the family key, if any
 </script>
 </head>
 <body></body>
