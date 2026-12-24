@@ -35,7 +35,6 @@
   main, section { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 22px; }
   form, #answered { display: flex; flex-direction: column; align-items: center; gap: 18px; }
   .label { font: bold 15px Arial, sans-serif; opacity: .7; }
-  .mine { font: 19px Arial, sans-serif; overflow-wrap: anywhere; }
   #answers { width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: left; font: 18px/1.35 Arial, sans-serif; }
   #answers:empty { display: none; }
   #answers p { /* chat bubbles: theirs on the left, yours on the right */
@@ -110,7 +109,6 @@
         <button id="share">Share</button>
       </form>
       <div id="answered" class="hidden">
-        <div class="mine" id="mine"></div>
         <button id="showAnswers">See Answers</button>
         <div id="answers"></div>
       </div>
@@ -263,8 +261,7 @@
     toggle("answerForm", !today.my_answer);
     toggle("answered", !!today.my_answer);
     toggle("qName", !today.has_name);
-    $("mine").textContent = today.my_answer ? "You said: " + today.my_answer : "";
-    toggle("showAnswers", true); toggle("mine", true);
+    toggle("showAnswers", true);
     $("answers").replaceChildren();
   }
   $("answerForm").onsubmit = async e => {
@@ -299,7 +296,7 @@
         p.classList.toggle("me", a.mine);
         return p;
       }));
-      toggle("showAnswers", false); toggle("mine", false); // yours is in the list
+      toggle("showAnswers", false);
     } catch (err) {
       console.error(err);
       $("qError").textContent = "Couldn't load the answers. Try again.";
