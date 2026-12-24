@@ -44,6 +44,8 @@
   #answers p.me { align-self: flex-end; border-radius: 16px 16px 4px 16px; background: #ffd84d; color: #111; }
   #answers b { display: block; font-size: 15px; opacity: .75; }
   textarea { resize: none; }
+  /* "Add a question or joke" takes over the whole screen */
+  #family.adding > :not(#suggestForm), #family:not(.adding) > #suggestForm { display: none; }
   .pick { display: flex; gap: 10px; width: 100%; }
   .pick button, .pick button:active { flex: 1; padding: 10px; font-size: 18px; border-width: 3px; background: none; color: inherit; border-color: currentColor; box-shadow: none; transform: none; opacity: .6; }
   .pick button.on { background: #ffd84d; color: #111; border-color: #111; opacity: 1; }
@@ -118,7 +120,7 @@
       </div>
       <div class="punch" id="qError" role="alert"></div>
     </div>
-    <form class="card hidden" id="suggestForm">
+    <form class="card" id="suggestForm">
       <div class="pick">
         <button type="button" id="pickQuestion">Question</button>
         <button type="button" id="pickJoke">Joke</button>
@@ -351,8 +353,9 @@
     $("familyStatus").textContent = "";
     pick("question");
     toggle("sName", !(today && today.has_name));
-    toggle("suggestForm", true); toggle("suggest", false);
-    $("suggestForm").scrollIntoView({ block: "nearest" });
+    history.pushState("adding", "");
+    $("family").classList.add("adding");
+    scrollTo(0, 0);
   };
   $("suggestForm").onsubmit = async e => {
     e.preventDefault();
@@ -375,7 +378,7 @@
       }
       $("familyStatus").textContent = kind === "joke" ? "Got it! Your joke is in the mix." : "Got it! Your question will come up soon.";
       $("suggestion").value = $("punchline").value = "";
-      toggle("suggestForm", false); toggle("suggest", true);
+      history.back(); // to the question
     } catch (err) {
       console.error(err);
       $("suggestError").textContent = "That didn't send. Try again.";
@@ -384,8 +387,12 @@
   };
   toggle("toQuestion", true);
   $("toQuestion").onclick = () => { history.pushState("question", ""); openQuestion(); };
-  // The phone's back button or swipe returns to the jokes.
-  addEventListener("popstate", () => { toggle("family", false); toggle("main", true); place("main"); });
+  // The phone's back button or swipe steps back: adding -> question -> jokes.
+  addEventListener("popstate", e => {
+    $("family").classList.toggle("adding", e.state === "adding");
+    if (e.state) { if (!$("main").classList.contains("hidden")) openQuestion(); return; }
+    toggle("family", false); toggle("main", true); place("main");
+  });
 
   // ---------- Unlock ----------
   const page = document.documentElement.classList;
@@ -412,7 +419,7 @@
         localStorage.setItem("jokeFamily", family);
         localStorage.setItem("jokeFamilyOk", family);
         // Take the key out of the address bar so sharing the page doesn't share the key.
-        history.replaceState(history.state, "", location.pathname + location.search);
+        history.replaceState(null, "", location.pathname + location.search);
       } catch (e) {}
       open();
     } catch (e) {
