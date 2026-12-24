@@ -126,7 +126,6 @@
   </div>
 
   <button id="reveal" class="reveal hidden">Tell me</button>
-  <button id="next">Another one</button>
   <button id="toQuestion" class="quiet hidden">Today's question</button>
   <a id="lock" class="lock hidden">🔒 Lock in</a>
   <div class="status" id="status" role="status"></div>
@@ -290,7 +289,6 @@
   $("up").onclick = () => vote("up");
   $("down").onclick = () => vote("down");
   $("heart").onclick = () => vote("heart");
-  $("next").onclick = show;
   show();
 
   // ---------- Family question of the day ----------
