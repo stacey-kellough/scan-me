@@ -93,6 +93,7 @@
   const KEY = "sb_publishable_1yBSStxjC84wr-HY71PF1g_ryb84_gy";
   const who = new URLSearchParams(location.search).get("who"); // personal QR code, if any
   const votes = {}; // this visit only, to highlight the picked button
+  try { localStorage.removeItem("jokeVotes"); } catch (e) {} // votes an older version kept on the phone
 
   async function call(fn, args, schema = "jokes") {
     const res = await fetch(API + fn, {
