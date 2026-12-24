@@ -424,7 +424,6 @@
       const b = document.createElement("button");
       b.textContent = p.name;
       b.onclick = async () => {
-        if (!confirm("Are you " + p.name + "?")) return;
         visitor = p.id; // be that same person again
         await enter();
       };
