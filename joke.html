@@ -46,6 +46,12 @@
   textarea { resize: none; }
   /* "Add a question or joke" takes over the whole screen */
   #family.adding > :not(#suggestForm), #family:not(.adding) > #suggestForm { display: none; }
+  #toast { /* short message that drops in at the top, then fades */
+    position: fixed; z-index: 1; left: 50%; top: calc(16px + env(safe-area-inset-top)); width: max-content; max-width: calc(100% - 40px);
+    padding: 14px 20px; border: 3px solid #111; border-radius: 14px; background: #111; color: #ffd84d; font: bold 17px Arial, sans-serif;
+    transform: translate(-50%, -20px); opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
+  }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
   .pick { display: flex; gap: 10px; width: 100%; }
   .pick button, .pick button:active { flex: 1; padding: 10px; font-size: 18px; border-width: 3px; background: none; color: inherit; border-color: currentColor; box-shadow: none; transform: none; opacity: .6; }
   .pick button.on { background: #ffd84d; color: #111; border-color: #111; opacity: 1; }
@@ -76,6 +82,7 @@
     button { background: #ffd84d; color: #111; border-color: #ffd84d; box-shadow: 0 6px 0 #a8861a; }
     button:active { box-shadow: 0 2px 0 #a8861a; }
     button.reveal { background: #ff6b5e; color: #111; border-color: #ff6b5e; box-shadow: 0 6px 0 #a83a30; }
+    #toast { background: #ffd84d; color: #111; border-color: #ffd84d; }
     #answers p { background: #343d63; }
     #answers p.me { background: #ffd84d; }
     .rate button { background: #2c3454; border-color: #fff6d6; box-shadow: none; opacity: .75; }
@@ -105,6 +112,8 @@
   <div class="status" id="status" role="status"></div>
   </main>
 
+  <div id="toast" role="status"></div>
+
   <section id="family" class="hidden">
     <div class="card">
       <div class="label" id="qLabel">Today's question</div>
@@ -131,7 +140,6 @@
       <button id="sendSuggestion">Send it in</button>
       <div class="punch" id="suggestError" role="alert"></div>
     </form>
-    <div class="status" id="familyStatus" role="status"></div>
     <button id="suggest" class="quiet">Add a question or joke</button>
   </section>
 
@@ -335,6 +343,13 @@
     }
     $("showAnswers").disabled = false;
   };
+  let toastTimer;
+  function toast(text) {
+    clearTimeout(toastTimer);
+    $("toast").textContent = text;
+    $("toast").classList.add("on");
+    toastTimer = setTimeout(() => $("toast").classList.remove("on"), 3000);
+  }
   let kind = "question";
   function pick(k) {
     kind = k;
@@ -350,7 +365,6 @@
   $("pickQuestion").onclick = () => pick("question");
   $("pickJoke").onclick = () => pick("joke");
   $("suggest").onclick = () => {
-    $("familyStatus").textContent = "";
     pick("question");
     toggle("sName", !(today && today.has_name));
     history.pushState("adding", "");
@@ -376,7 +390,7 @@
       } else {
         await call("suggest_question", { p_key: family, p_visitor: visitor, p_text: text });
       }
-      $("familyStatus").textContent = kind === "joke" ? "Got it! Your joke is in the mix." : "Got it! Your question will come up soon.";
+      toast(kind === "joke" ? "Got it! Your joke is in the mix." : "Got it! Your question will come up soon.");
       $("suggestion").value = $("punchline").value = "";
       history.back(); // to the question
     } catch (err) {
