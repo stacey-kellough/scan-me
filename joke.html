@@ -8,9 +8,11 @@
 <title></title>
 <style>
   :root { color-scheme: light dark; }
-  /* Blank until the family key has been checked (see unlock() below). */
+  /* Nothing but #notice shows until the family key has been checked (see unlock() below). */
   html:not(.open) body { background: Canvas !important; }
-  html:not(.open) body > :not(#offline) { display: none !important; }
+  html:not(.open) body > :not(#notice) { display: none !important; }
+  #notice { font: 20px Arial, sans-serif; }
+  .open #notice { display: none; }
   * { box-sizing: border-box; margin: 0; }
   body {
     min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
@@ -91,7 +93,7 @@
 </style>
 </head>
 <body>
-  <div id="offline" class="hidden">Couldn't connect. Reload to try again.</div>
+  <div id="notice"></div>
 
   <main id="main">
   <div class="card">
@@ -422,10 +424,12 @@
     }
   }
   async function unlock() {
-    if (!family) return; // stays blank
+    const notice = text => { $("notice").textContent = text; };
+    if (!family) { notice("Oops"); return; } // no key in the link or on this phone
     let known = false;
     try { known = localStorage.getItem("jokeFamilyOk") === family; } catch (e) {}
     if (known) open(); // checked before on this phone; check again in the background
+    else notice("Loading…");
     try {
       today = await loadToday();
       loadFamilyJokes().catch(console.error); // jokes still work without these
@@ -439,11 +443,12 @@
     } catch (e) {
       if (e.badKey) { // wrong or replaced key: blank again
         page.remove("open"); document.title = "";
+        notice("Oops!"); // with "!" = a key arrived but it's wrong
         try {
           if (localStorage.getItem("jokeFamily") === family) localStorage.removeItem("jokeFamily");
           if (localStorage.getItem("jokeFamilyOk") === family) localStorage.removeItem("jokeFamilyOk");
         } catch (e2) {}
-      } else if (!known) toggle("offline", true);
+      } else if (!known) notice("Couldn't connect. Reload to try again.");
     }
   }
   unlock();
