@@ -12,7 +12,7 @@
 <script>
   const q = new URLSearchParams(location.search);
   q.set("v", Date.now());
-  location.replace("joke.html?" + q);
+  location.replace("joke.html?" + q + location.hash); // the hash holds the family key, if any
 </script>
 </head>
 <body></body>
