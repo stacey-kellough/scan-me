@@ -154,7 +154,7 @@
 
   <section id="family" class="hidden">
     <div class="card">
-      <div class="label" id="qLabel">Today's question</div>
+      <div class="label">Today's question</div>
       <div class="setup" id="qText"></div>
       <form id="answerForm" class="hidden">
         <textarea id="answer" maxlength="500" rows="3" placeholder="Your answer" aria-label="Your answer"></textarea>
@@ -277,7 +277,10 @@
     advancing = setTimeout(show, 600);
   }
 
-  const seen = new Set(); // family jokes shown this visit
+  // Family jokes already shown on this phone today, so refreshing doesn't keep repeating them.
+  const seenDay = new Date().toDateString();
+  let seen = new Set();
+  try { const s = JSON.parse(localStorage.getItem("devJokeFamilySeen")); if (s && s.day === seenDay) seen = new Set(s.ids); } catch (e) {}
   function builtIn(i) {
     const text = JOKES[i];
     // Question-style jokes get the punchline held back until "Tell me".
@@ -289,8 +292,34 @@
     return { id: 50000 + j.id, text: j.setup + (j.punchline ? " " + j.punchline : ""), setup: j.setup, punch: j.punchline || "", from: j.from };
   }
   async function loadFamilyJokes() {
-    familyJokes = (await call("family_joke_list", { p_key: family })).map(fromFamily);
+    const list = await call("family_joke_list", { p_key: family });
+    familyJokes = list.map(fromFamily);
+    try { localStorage.setItem("devJokeFamilyJokes", JSON.stringify(list)); } catch (e) {}
   }
+  // The first joke shows before the list has loaded, so start from the copy kept from last time.
+  try {
+    if (localStorage.getItem("devJokeFamilyOk") === family) familyJokes = (JSON.parse(localStorage.getItem("devJokeFamilyJokes")) || []).map(fromFamily);
+  } catch (e) {}
+
+  // Event log (jokes.events): opened, saw_joke, saw_question. Starts once we know who this is.
+  // Runs in the background: if it fails, nobody notices.
+  let logging = false, logged = Promise.resolve();
+  function log(event, joke) {
+    if (!logging) return;
+    const args = { p_key: family, p_visitor: visitor, p_event: event, ...(joke && { p_joke: joke.id, p_text: joke.text }) };
+    logged = logged.then(() => call("log_event", args)).catch(console.error); // one at a time, so they stay in order
+  }
+  function startLog() {
+    logging = true;
+    log("opened");
+    log("saw_joke", current);
+  }
+  // Phones often come back to an open tab instead of reloading: after 30 minutes away, that's a new visit.
+  let leftAt = 0;
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) leftAt = Date.now();
+    else if (leftAt && Date.now() - leftAt > 30 * 60 * 1000) log("opened");
+  });
 
   function show() {
     clearTimeout(advancing);
@@ -301,6 +330,7 @@
     if (theirs.length && Math.random() < .25) {
       next = theirs[Math.floor(Math.random() * theirs.length)];
       seen.add(next.id);
+      try { localStorage.setItem("devJokeFamilySeen", JSON.stringify({ day: seenDay, ids: [...seen] })); } catch (e) {}
     } else {
       do { next = builtIn(Math.floor(Math.random() * JOKES.length)); } while (current && next.id === current.id);
     }
@@ -313,6 +343,7 @@
     $("reveal").classList.toggle("hidden", !next.punch);
     $("rate").classList.add("hidden");
     if (!next.punch) showRate();
+    log("saw_joke", next);
   }
 
   $("reveal").onclick = () => { $("punch").classList.remove("hidden"); $("reveal").classList.add("hidden"); showRate(); };
@@ -328,6 +359,7 @@
 
   function loadToday() { return call("today_question", { p_key: family, p_visitor: visitor }); }
 
+  let sawQuestion = null; // logged once per visit
   async function openQuestion() {
     clearTimeout(advancing); advancing = null;
     toggle("main", false); toggle("family", true); place("family");
@@ -337,6 +369,7 @@
     try {
       today = await loadToday();
       renderQuestion();
+      if (sawQuestion !== today.question) { sawQuestion = today.question; log("saw_question"); }
     } catch (e) {
       console.error(e);
       if (!today) $("qText").textContent = "";
@@ -344,7 +377,6 @@
     }
   }
   function renderQuestion() {
-    $("qLabel").textContent = "Today's question" + (today.asked_by ? ", from " + today.asked_by : "");
     $("qText").textContent = today.question;
     toggle("answerForm", !today.my_answer);
     toggle("answered", !!today.my_answer);
@@ -633,6 +665,7 @@
   async function enter() {
     rememberVisitor();
     toggle("who", false); toggle("main", true); scrollTo(0, 0);
+    startLog();
     today = await loadToday().catch(() => null); // otherwise it loads with the question screen
   }
   $("imNew").onclick = () => showNew(true);
@@ -678,8 +711,9 @@
     else notice("Loading…");
     try {
       today = await loadToday();
-      loadFamilyJokes().catch(console.error); // jokes still work without these
-      if (!today.has_name) await askWho();
+      const loading = loadFamilyJokes().catch(console.error); // jokes still work without these
+      if (!known) { await loading; show(); } // nothing on screen yet, so the first joke can be a family one
+      if (today.has_name) startLog(); else await askWho();
       try {
         localStorage.setItem("devJokeFamily", family);
         localStorage.setItem("devJokeFamilyOk", family);
@@ -694,6 +728,7 @@
         try {
           if (localStorage.getItem("devJokeFamily") === family) localStorage.removeItem("devJokeFamily");
           if (localStorage.getItem("devJokeFamilyOk") === family) localStorage.removeItem("devJokeFamilyOk");
+          localStorage.removeItem("devJokeFamilyJokes");
         } catch (e2) {}
       } else if (!known) notice("Couldn't connect. Reload to try again.");
     }
