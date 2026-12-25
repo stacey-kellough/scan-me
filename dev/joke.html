@@ -70,6 +70,9 @@
     transform: translate(-50%, -20px); opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
   }
   #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #people { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  #people button, #people button:active { padding: 12px; font-size: 20px; border-width: 3px; box-shadow: none; transform: none; overflow-wrap: anywhere; }
+  #whoError:empty { display: none; }
   .pick { display: flex; gap: 10px; width: 100%; }
   .pick button, .pick button:active { flex: 1; padding: 10px; font-size: 18px; border-width: 3px; background: none; color: inherit; border-color: currentColor; box-shadow: none; transform: none; opacity: .6; }
   .pick button.on { background: #ffd84d; color: #111; border-color: #111; opacity: 1; }
@@ -114,6 +117,21 @@
 <body>
   <div id="notice"></div>
 
+  <section id="who" class="hidden">
+    <div class="card" id="whoPick">
+      <div class="setup">Who are you?</div>
+      <div id="people"></div>
+      <button id="imNew" class="quiet">I'm new here</button>
+    </div>
+    <form class="card hidden" id="whoNew">
+      <label class="setup" for="newName">What's your name?</label>
+      <input id="newName" maxlength="40" autocomplete="given-name" enterkeyhint="done">
+      <div class="punch" id="whoError" role="alert"></div>
+      <button id="saveName">That's me</button>
+      <button id="backToNames" type="button" class="quiet">Back</button>
+    </form>
+  </section>
+
   <main id="main">
   <div class="card">
     <div class="setup" id="setup"></div>
@@ -127,7 +145,6 @@
   </div>
 
   <button id="reveal" class="reveal hidden">Tell me</button>
-  <button id="next">Another one</button>
   <button id="toQuestion" class="quiet hidden">Today's question</button>
   <a id="lock" class="lock hidden">🔒 Lock in</a>
   <div class="status" id="status" role="status"></div>
@@ -140,7 +157,6 @@
       <div class="label" id="qLabel">Today's question</div>
       <div class="setup" id="qText"></div>
       <form id="answerForm" class="hidden">
-        <input id="qName" maxlength="40" autocomplete="given-name" placeholder="Your name" aria-label="Your name">
         <textarea id="answer" maxlength="500" rows="3" placeholder="Your answer" aria-label="Your answer"></textarea>
         <button id="share">Share</button>
       </form>
@@ -150,6 +166,7 @@
       </div>
       <div class="punch" id="qError" role="alert"></div>
     </div>
+    <button id="suggest" class="reveal">Add a question or joke</button>
     <button id="playGame" class="quiet hidden">Today's game</button>
     <div class="card" id="gameCard">
       <div class="label">Today's game</div>
@@ -165,13 +182,11 @@
         <button type="button" id="pickQuestion">Question</button>
         <button type="button" id="pickJoke">Joke</button>
       </div>
-      <input id="sName" maxlength="40" autocomplete="given-name" placeholder="Your name" aria-label="Your name">
       <textarea id="suggestion" rows="2"></textarea>
       <input id="punchline" maxlength="180" placeholder="Punchline (optional)" aria-label="Punchline, optional">
       <button id="sendSuggestion">Send it in</button>
       <div class="punch" id="suggestError" role="alert"></div>
     </form>
-    <button id="suggest" class="quiet">Add a question or joke</button>
   </section>
 
 <script>
@@ -201,7 +216,9 @@
     });
     if (!res.ok) {
       const err = new Error(fn + ": HTTP " + res.status);
-      err.badKey = (await res.text().catch(() => "")).includes("Unknown family key");
+      const why = await res.text().catch(() => "");
+      err.badKey = why.includes("Unknown family key");
+      err.nameTaken = why.includes("Name taken");
       throw err;
     }
     return res.status === 204 ? null : res.json();
@@ -301,7 +318,6 @@
   $("up").onclick = () => vote("up");
   $("down").onclick = () => vote("down");
   $("heart").onclick = () => vote("heart");
-  $("next").onclick = show;
   show();
 
   // ---------- Family question of the day ----------
@@ -332,19 +348,16 @@
     toggle("answerForm", !today.my_answer);
     toggle("answered", !!today.my_answer);
     toggle("playGame", !!today.my_answer);
-    toggle("qName", !today.has_name);
     toggle("showAnswers", true);
     $("answers").replaceChildren();
   }
   $("answerForm").onsubmit = async e => {
     e.preventDefault();
-    const text = $("answer").value.trim(), name = $("qName").value.trim();
-    if (!today.has_name && !name) { $("qName").focus(); $("qError").textContent = "Add your name so we know who said it."; return; }
+    const text = $("answer").value.trim();
     if (!text) { $("answer").focus(); return; }
     $("share").disabled = true;
     $("qError").textContent = "";
     try {
-      if (!today.has_name) await call("name_visitor", { p_visitor: visitor, p_name: name });
       await call("answer_question", { p_key: family, p_visitor: visitor, p_day: today.day, p_text: text });
       const fresh = await loadToday().catch(() => null);
       if (fresh && fresh.day === today.day) today = fresh;
@@ -398,24 +411,17 @@
   $("pickJoke").onclick = () => pick("joke");
   $("suggest").onclick = () => {
     pick("question");
-    toggle("sName", !(today && today.has_name));
     history.pushState("adding", "");
     $("family").classList.add("adding");
     scrollTo(0, 0);
   };
   $("suggestForm").onsubmit = async e => {
     e.preventDefault();
-    const text = $("suggestion").value.trim(), name = $("sName").value.trim();
-    const needsName = !(today && today.has_name);
-    if (needsName && !name) { $("sName").focus(); $("suggestError").textContent = "Add your name so you get the credit."; return; }
+    const text = $("suggestion").value.trim();
     if (!text) { $("suggestion").focus(); return; }
     $("sendSuggestion").disabled = true;
     $("suggestError").textContent = "";
     try {
-      if (needsName) {
-        await call("name_visitor", { p_visitor: visitor, p_name: name });
-        if (today) { today.has_name = true; toggle("qName", false); }
-      }
       if (kind === "joke") {
         await call("suggest_joke", { p_key: family, p_visitor: visitor, p_setup: text, p_punchline: $("punchline").value.trim() });
         loadFamilyJokes().catch(console.error);
@@ -590,6 +596,54 @@
   addEventListener("popstate", pauseGame);
   addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
 
+  // ---------- Who are you? (first scan, or when the phone has forgotten) ----------
+  let people = [];
+  async function askWho() {
+    people = await call("family_people", { p_key: family });
+    $("people").replaceChildren(...people.map(p => {
+      const b = document.createElement("button");
+      b.textContent = p.name;
+      b.onclick = async () => {
+        visitor = p.id; // be that same person again
+        await enter();
+      };
+      return b;
+    }));
+    showNew(!people.length);
+    toggle("family", false); toggle("main", false); toggle("who", true);
+  }
+  function showNew(on) {
+    toggle("whoPick", !on); toggle("whoNew", on);
+    toggle("backToNames", people.length > 0);
+    $("whoError").textContent = "";
+    if (on && people.length) $("newName").focus();
+  }
+  async function enter() {
+    rememberVisitor();
+    toggle("who", false); toggle("main", true); scrollTo(0, 0);
+    today = await loadToday().catch(() => null); // otherwise it loads with the question screen
+  }
+  $("imNew").onclick = () => showNew(true);
+  $("backToNames").onclick = () => askWho().catch(() => showNew(false)); // reload, in case someone just joined
+  $("whoNew").onsubmit = async e => {
+    e.preventDefault();
+    const name = $("newName").value.trim();
+    if (!name) { $("newName").focus(); return; }
+    $("saveName").disabled = true;
+    $("whoError").textContent = "";
+    try {
+      await call("join_family", { p_key: family, p_visitor: visitor, p_name: name });
+      await enter();
+    } catch (err) {
+      console.error(err);
+      $("whoError").textContent = err.nameTaken
+        ? "There's already a " + name + ". If that's you, go back and tap your name. If not, add an initial."
+        : "That didn't save. Try again.";
+      if (err.nameTaken && !people.length) { people = await call("family_people", { p_key: family }).catch(() => []); toggle("backToNames", people.length > 0); }
+    }
+    $("saveName").disabled = false;
+  };
+
   // ---------- Unlock ----------
   const page = document.documentElement.classList;
   function open() {
@@ -613,6 +667,7 @@
     try {
       today = await loadToday();
       loadFamilyJokes().catch(console.error); // jokes still work without these
+      if (!today.has_name) await askWho();
       try {
         localStorage.setItem("devJokeFamily", family);
         localStorage.setItem("devJokeFamilyOk", family);
