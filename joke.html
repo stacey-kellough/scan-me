@@ -135,7 +135,7 @@
 
   <section id="family" class="hidden">
     <div class="card">
-      <div class="label" id="qLabel">Today's question</div>
+      <div class="label">Today's question</div>
       <div class="setup" id="qText"></div>
       <form id="answerForm" class="hidden">
         <textarea id="answer" maxlength="500" rows="3" placeholder="Your answer" aria-label="Your answer"></textarea>
@@ -247,7 +247,10 @@
     advancing = setTimeout(show, 600);
   }
 
-  const seen = new Set(); // family jokes shown this visit
+  // Family jokes already shown on this phone today, so refreshing doesn't keep repeating them.
+  const seenDay = new Date().toDateString();
+  let seen = new Set();
+  try { const s = JSON.parse(localStorage.getItem("jokeFamilySeen")); if (s && s.day === seenDay) seen = new Set(s.ids); } catch (e) {}
   function builtIn(i) {
     const text = JOKES[i];
     // Question-style jokes get the punchline held back until "Tell me".
@@ -259,8 +262,14 @@
     return { id: 50000 + j.id, text: j.setup + (j.punchline ? " " + j.punchline : ""), setup: j.setup, punch: j.punchline || "", from: j.from };
   }
   async function loadFamilyJokes() {
-    familyJokes = (await call("family_joke_list", { p_key: family })).map(fromFamily);
+    const list = await call("family_joke_list", { p_key: family });
+    familyJokes = list.map(fromFamily);
+    try { localStorage.setItem("jokeFamilyJokes", JSON.stringify(list)); } catch (e) {}
   }
+  // The first joke shows before the list has loaded, so start from the copy kept from last time.
+  try {
+    if (localStorage.getItem("jokeFamilyOk") === family) familyJokes = (JSON.parse(localStorage.getItem("jokeFamilyJokes")) || []).map(fromFamily);
+  } catch (e) {}
 
   function show() {
     clearTimeout(advancing);
@@ -271,6 +280,7 @@
     if (theirs.length && Math.random() < .25) {
       next = theirs[Math.floor(Math.random() * theirs.length)];
       seen.add(next.id);
+      try { localStorage.setItem("jokeFamilySeen", JSON.stringify({ day: seenDay, ids: [...seen] })); } catch (e) {}
     } else {
       do { next = builtIn(Math.floor(Math.random() * JOKES.length)); } while (current && next.id === current.id);
     }
@@ -314,7 +324,6 @@
     }
   }
   function renderQuestion() {
-    $("qLabel").textContent = "Today's question" + (today.asked_by ? ", from " + today.asked_by : "");
     $("qText").textContent = today.question;
     toggle("answerForm", !today.my_answer);
     toggle("answered", !!today.my_answer);
@@ -485,7 +494,8 @@
     else notice("Loading…");
     try {
       today = await loadToday();
-      loadFamilyJokes().catch(console.error); // jokes still work without these
+      const loading = loadFamilyJokes().catch(console.error); // jokes still work without these
+      if (!known) { await loading; show(); } // nothing on screen yet, so the first joke can be a family one
       if (!today.has_name) await askWho();
       try {
         localStorage.setItem("jokeFamily", family);
@@ -501,6 +511,7 @@
         try {
           if (localStorage.getItem("jokeFamily") === family) localStorage.removeItem("jokeFamily");
           if (localStorage.getItem("jokeFamilyOk") === family) localStorage.removeItem("jokeFamilyOk");
+          localStorage.removeItem("jokeFamilyJokes");
         } catch (e2) {}
       } else if (!known) notice("Couldn't connect. Reload to try again.");
     }
