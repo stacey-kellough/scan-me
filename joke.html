@@ -47,7 +47,24 @@
   #answers b { display: block; font-size: 15px; opacity: .75; }
   textarea { resize: none; }
   /* "Add a question or joke" takes over the whole screen */
-  #family.adding > :not(#suggestForm), #family:not(.adding) > #suggestForm { display: none; }
+  #family.adding > :not(#suggestForm), #family:not(.adding) > #suggestForm,
+  #family.playing > :not(#gameCard), #family:not(.playing) > #gameCard { display: none; }
+  .mine { font: 18px Arial, sans-serif; }
+  #board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #board button, #board button:active {
+    aspect-ratio: 1; padding: 0; font: 34px/1 Arial, sans-serif; border: 3px solid #111; border-radius: 12px;
+    background: #111; box-shadow: none; transform: none;
+  }
+  #board button.up { background: #fff3bf; }
+  #board button.done { background: #d3f5d6; border-color: #2b8a3e; }
+  #playAgain, #retryScore { display: block; margin: 0 auto; }
+  #scores { list-style: none; padding: 0; text-align: left; font: 18px/1.3 Arial, sans-serif; }
+  #scores:empty, #board:empty, #gameStats:empty, #gameError:empty { display: none; }
+  #scores li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; }
+  #scores li.me { background: #ffd84d; color: #111; }
+  #scores span:first-child { overflow-wrap: anywhere; }
+  #scores span:last-child { white-space: nowrap; }
+  #testTag { position: fixed; left: 10px; bottom: 10px; padding: 4px 8px; border-radius: 6px; background: #d62828; color: #fff; font: bold 13px Arial, sans-serif; }
   #toast { /* short message that drops in at the top, then fades */
     position: fixed; z-index: 1; left: 50%; top: calc(16px + env(safe-area-inset-top)); width: max-content; max-width: calc(100% - 40px);
     padding: 14px 20px; border: 3px solid #111; border-radius: 14px; background: #111; color: #ffd84d; font: bold 17px Arial, sans-serif;
@@ -87,6 +104,9 @@
     button { background: #ffd84d; color: #111; border-color: #ffd84d; box-shadow: 0 6px 0 #a8861a; }
     button:active { box-shadow: 0 2px 0 #a8861a; }
     button.reveal { background: #ff6b5e; color: #111; border-color: #ff6b5e; box-shadow: 0 6px 0 #a83a30; }
+    #board button, #board button:active { background: #3b4675; border-color: #fff6d6; }
+    #board button.up { background: #fff3bf; }
+    #board button.done { background: #b7e4c0; border-color: #6dd58c; }
     #toast { background: #ffd84d; color: #111; border-color: #ffd84d; }
     #answers p { background: #343d63; }
     #answers p.me { background: #ffd84d; }
@@ -147,6 +167,18 @@
       </div>
       <div class="punch" id="qError" role="alert"></div>
     </div>
+    <button id="suggest" class="quiet">Add a question or joke</button>
+    <button id="playGame" class="quiet hidden">Today's game</button>
+    <div class="card" id="gameCard">
+      <div class="label">Today's game</div>
+      <div class="setup" id="gameTitle">Match all the pairs</div>
+      <div id="board"></div>
+      <div class="mine" id="gameStats"></div>
+      <ol id="scores"></ol>
+      <div class="punch" id="gameError" role="alert"></div>
+      <button id="retryScore" class="hidden">Try again</button>
+      <button id="playAgain" class="hidden">Play again</button>
+    </div>
     <form class="card" id="suggestForm">
       <div class="pick">
         <button type="button" id="pickQuestion">Question</button>
@@ -157,7 +189,6 @@
       <button id="sendSuggestion">Send it in</button>
       <div class="punch" id="suggestError" role="alert"></div>
     </form>
-    <button id="suggest" class="quiet">Add a question or joke</button>
   </section>
 
 <script>
@@ -350,6 +381,7 @@
     $("qText").textContent = today.question;
     toggle("answerForm", !today.my_answer);
     toggle("answered", !!today.my_answer);
+    toggle("playGame", !!today.my_answer);
     toggle("showAnswers", true);
     $("answers").replaceChildren();
   }
@@ -444,9 +476,170 @@
   // The phone's back button or swipe steps back: adding -> question -> jokes.
   addEventListener("popstate", e => {
     $("family").classList.toggle("adding", e.state === "adding");
+    $("family").classList.toggle("playing", e.state === "game");
     if (e.state) { if (!$("main").classList.contains("hidden")) openQuestion(); return; }
     toggle("family", false); toggle("main", true); place("main");
   });
+
+  // ---------- Game of the day: Memory ----------
+  /* Adapted from the memory game in https://github.com/wavde/games
+     MIT License
+
+     Copyright (c) 2026 Tejas Wavde
+
+     Permission is hereby granted, free of charge, to any person obtaining a copy
+     of this software and associated documentation files (the "Software"), to deal
+     in the Software without restriction, including without limitation the rights
+     to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+     copies of the Software, and to permit persons to whom the Software is
+     furnished to do so, subject to the following conditions:
+
+     The above copyright notice and this permission notice shall be included in all
+     copies or substantial portions of the Software.
+
+     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+     IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+     FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+     AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+     SOFTWARE.
+  */
+  const FACES = ["🍎","🍌","🍇","🍓","🍒","🍑","🥝","🍍","🥥","🍉","🍋","🥑","🌽","🥕","🍆","🥦","🍄","🥔","🥨","🧀","🍕","🌮","🍩","🍪"];
+  const FLIP_BACK = 900;
+  const clock = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  let game = null; // { who, day, n (1st or 2nd try), cards, turns, matched, ms, started }
+
+  // Same boards for everyone on a given day: a random number generator seeded with the date.
+  // The second try gets its own board, so nobody replays cards they've already seen.
+  function dailyCards(day, n) {
+    let h = 2166136261;
+    for (const c of "memory" + day + (n === 2 ? "again" : "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    const random = () => {
+      h = h + 0x6D2B79F5 | 0;
+      let t = Math.imul(h ^ h >>> 15, 1 | h);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+    const shuffle = a => {
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      return a;
+    };
+    const picked = shuffle([...FACES]).slice(0, 8);
+    return shuffle([...picked, ...picked]);
+  }
+  // Progress is kept on the phone, so reloading halfway doesn't give a fresh start.
+  function saveGame() {
+    try { localStorage.setItem("jokeGame", JSON.stringify({ who: game.who, day: game.day, n: game.n, turns: game.turns, matched: game.matched, ms: elapsed() })); } catch (e) {}
+  }
+  const elapsed = () => game.ms + (game.started ? Date.now() - game.started : 0);
+  const pauseGame = () => { if (game && game.started) { game.ms = elapsed(); game.started = 0; saveGame(); } };
+
+  function drawBoard() {
+    let first = null, locked = false;
+    const buttons = game.cards.map((face, i) => {
+      const b = document.createElement("button");
+      const paint = () => {
+        const done = game.matched.includes(i), up = done || b.dataset.up === "1";
+        b.className = done ? "done" : up ? "up" : "";
+        b.textContent = up ? face : "";
+        b.setAttribute("aria-label", "Card " + (i + 1) + (up ? ": " + face : ", face down"));
+      };
+      b.paint = paint;
+      b.onclick = () => {
+        if (locked || b.dataset.up === "1" || game.matched.includes(i)) return;
+        if (!game.started) game.started = Date.now();
+        b.dataset.up = "1"; paint();
+        if (first === null) { first = i; return; }
+        const a = first; first = null;
+        game.turns++;
+        $("gameStats").textContent = "Turns: " + game.turns;
+        if (game.cards[a] === face) {
+          game.matched.push(a, i);
+          buttons[a].paint(); paint();
+          saveGame();
+          if (game.matched.length === game.cards.length) { pauseGame(); setTimeout(finishGame, 600); }
+        } else {
+          saveGame();
+          locked = true;
+          setTimeout(() => {
+            for (const x of [buttons[a], b]) { x.dataset.up = ""; x.paint(); }
+            locked = false;
+          }, FLIP_BACK);
+        }
+      };
+      paint();
+      return b;
+    });
+    $("board").replaceChildren(...buttons);
+    $("gameStats").textContent = "Turns: " + game.turns;
+  }
+  // played = turns in the game just finished, if there was one
+  function showScores(scores, tries, played) {
+    const me = scores.find(s => s.mine);
+    $("board").replaceChildren();
+    $("gameTitle").textContent = played || tries < 2 ? "You did it in " + (played || me.moves) + " turns!" : "Your best: " + me.moves + " turns";
+    $("gameStats").textContent = tries < 2 ? "You get one more try with new cards. Your better score counts."
+      : played > me.moves ? "Your first game was better, so that one counts. New game tomorrow."
+      : "Fewest turns wins. New game tomorrow.";
+    toggle("playAgain", tries < 2);
+    $("scores").replaceChildren(...scores.map((s, i) => {
+      const li = document.createElement("li"), who = document.createElement("span"), what = document.createElement("span");
+      who.textContent = (["🥇", "🥈", "🥉"][i] || (i + 1) + ".") + " " + s.name + (s.mine ? " (you)" : "");
+      what.textContent = s.moves + " turns, " + clock(s.seconds);
+      li.append(who, what);
+      li.classList.toggle("me", s.mine);
+      return li;
+    }));
+  }
+  const loadGame = () => call("today_game", { p_key: family, p_visitor: visitor, p_game: "memory" });
+  async function finishGame() {
+    toggle("retryScore", false); $("gameError").textContent = "";
+    try {
+      await call("save_score", { p_key: family, p_visitor: visitor, p_day: game.day, p_game: "memory",
+        p_moves: game.turns, p_seconds: Math.min(86400, Math.round(game.ms / 1000)), p_try: game.n });
+      const { scores, tries } = await loadGame();
+      if (scores) showScores(scores, tries, game.turns);
+      else openGame(); // finished just after midnight: on to the new day's game
+    } catch (e) {
+      console.error(e);
+      $("gameError").textContent = "Your score didn't save.";
+      toggle("retryScore", true);
+    }
+  }
+  $("retryScore").onclick = finishGame;
+  // Pick up try n where this phone left off, or start it fresh.
+  function resume(day, n) {
+    const mine = g => g && g.who === visitor && g.day === day && g.n === n;
+    if (mine(game)) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("jokeGame")); } catch (e) {}
+    if (!mine(saved)) saved = { turns: 0, matched: [], ms: 0 };
+    game = { who: visitor, day, n, cards: dailyCards(day, n), turns: saved.turns, matched: saved.matched, ms: saved.ms, started: 0 };
+  }
+  async function openGame(again) {
+    $("gameError").textContent = ""; toggle("retryScore", false); toggle("playAgain", false);
+    $("scores").replaceChildren(); $("board").replaceChildren();
+    $("gameTitle").textContent = "Match all the pairs"; $("gameStats").textContent = "";
+    try {
+      const { day, scores, tries } = await loadGame();
+      if (tries < 2) resume(day, tries + 1);
+      if (tries < 2 && game.matched.length === game.cards.length) { await finishGame(); return; } // finished but not saved yet
+      if (scores && !(again && tries < 2)) { showScores(scores, tries); return; }
+      drawBoard();
+    } catch (e) {
+      console.error(e);
+      $("board").replaceChildren();
+      $("gameError").textContent = "Couldn't load today's game. Go back and try again.";
+    }
+  }
+  $("playAgain").onclick = () => { scrollTo(0, 0); openGame(true); };
+  $("playGame").onclick = () => {
+    history.pushState("game", ""); $("family").classList.add("playing"); scrollTo(0, 0); openGame();
+  };
+  // Stop the clock while the game isn't on screen.
+  addEventListener("popstate", pauseGame);
+  addEventListener("visibilitychange", () => { if (document.hidden) pauseGame(); });
 
   // ---------- Who are you? (first scan, or when the phone has forgotten) ----------
   let people = [];
@@ -501,6 +694,7 @@
   const page = document.documentElement.classList;
   function open() {
     page.add("open");
+    if (false && !$("testTag")) { const t = document.createElement("div"); t.id = "testTag"; t.textContent = "TEST"; document.body.append(t); }
     if (!document.querySelector("meta[name=theme-color]")) {
       for (const [scheme, color] of [["light", "#ffd84d"], ["dark", "#14182b"]]) {
         const m = document.createElement("meta");
