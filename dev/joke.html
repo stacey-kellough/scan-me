@@ -176,6 +176,7 @@
       <ol id="scores"></ol>
       <div class="punch" id="gameError" role="alert"></div>
       <button id="retryScore" class="hidden">Try again</button>
+      <button id="playAgain" class="hidden">Play again</button>
     </div>
     <form class="card" id="suggestForm">
       <div class="pick">
@@ -474,12 +475,13 @@
   const FACES = ["🍎","🍌","🍇","🍓","🍒","🍑","🥝","🍍","🥥","🍉","🍋","🥑","🌽","🥕","🍆","🥦","🍄","🥔","🥨","🧀","🍕","🌮","🍩","🍪"];
   const FLIP_BACK = 900;
   const clock = s => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-  let game = null; // { day, cards, turns, matched, ms, started }
+  let game = null; // { who, day, n (1st or 2nd try), cards, turns, matched, ms, started }
 
-  // Same board for everyone on a given day: a random number generator seeded with the date.
-  function dailyCards(day) {
+  // Same boards for everyone on a given day: a random number generator seeded with the date.
+  // The second try gets its own board, so nobody replays cards they've already seen.
+  function dailyCards(day, n) {
     let h = 2166136261;
-    for (const c of "memory" + day) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    for (const c of "memory" + day + (n === 2 ? "again" : "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
     const random = () => {
       h = h + 0x6D2B79F5 | 0;
       let t = Math.imul(h ^ h >>> 15, 1 | h);
@@ -495,7 +497,7 @@
   }
   // Progress is kept on the phone, so reloading halfway doesn't give a fresh start.
   function saveGame() {
-    try { localStorage.setItem("devJokeGame", JSON.stringify({ day: game.day, turns: game.turns, matched: game.matched, ms: elapsed() })); } catch (e) {}
+    try { localStorage.setItem("devJokeGame", JSON.stringify({ who: game.who, day: game.day, n: game.n, turns: game.turns, matched: game.matched, ms: elapsed() })); } catch (e) {}
   }
   const elapsed = () => game.ms + (game.started ? Date.now() - game.started : 0);
   const pauseGame = () => { if (game && game.started) { game.ms = elapsed(); game.started = 0; saveGame(); } };
@@ -539,11 +541,15 @@
     $("board").replaceChildren(...buttons);
     $("gameStats").textContent = "Turns: " + game.turns;
   }
-  function showScores(scores) {
+  // played = turns in the game just finished, if there was one
+  function showScores(scores, tries, played) {
     const me = scores.find(s => s.mine);
     $("board").replaceChildren();
-    $("gameTitle").textContent = "You did it in " + me.moves + " turns!";
-    $("gameStats").textContent = "Fewest turns wins. New game tomorrow.";
+    $("gameTitle").textContent = played || tries < 2 ? "You did it in " + (played || me.moves) + " turns!" : "Your best: " + me.moves + " turns";
+    $("gameStats").textContent = tries < 2 ? "You get one more try with new cards. Your better score counts."
+      : played > me.moves ? "Your first game was better, so that one counts. New game tomorrow."
+      : "Fewest turns wins. New game tomorrow.";
+    toggle("playAgain", tries < 2);
     $("scores").replaceChildren(...scores.map((s, i) => {
       const li = document.createElement("li"), who = document.createElement("span"), what = document.createElement("span");
       who.textContent = (["🥇", "🥈", "🥉"][i] || (i + 1) + ".") + " " + s.name + (s.mine ? " (you)" : "");
@@ -558,9 +564,10 @@
     toggle("retryScore", false); $("gameError").textContent = "";
     try {
       await call("save_score", { p_key: family, p_visitor: visitor, p_day: game.day, p_game: "memory",
-        p_moves: game.turns, p_seconds: Math.min(86400, Math.round(game.ms / 1000)) });
-      const { scores } = await loadGame();
-      if (scores) showScores(scores);
+        p_moves: game.turns, p_seconds: Math.min(86400, Math.round(game.ms / 1000)), p_try: game.n });
+      const { scores, tries } = await loadGame();
+      if (scores) showScores(scores, tries, game.turns);
+      else openGame(); // finished just after midnight: on to the new day's game
     } catch (e) {
       console.error(e);
       $("gameError").textContent = "Your score didn't save.";
@@ -568,20 +575,24 @@
     }
   }
   $("retryScore").onclick = finishGame;
-  async function openGame() {
-    $("gameError").textContent = ""; toggle("retryScore", false);
-    $("scores").replaceChildren();
+  // Pick up try n where this phone left off, or start it fresh.
+  function resume(day, n) {
+    const mine = g => g && g.who === visitor && g.day === day && g.n === n;
+    if (mine(game)) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("devJokeGame")); } catch (e) {}
+    if (!mine(saved)) saved = { turns: 0, matched: [], ms: 0 };
+    game = { who: visitor, day, n, cards: dailyCards(day, n), turns: saved.turns, matched: saved.matched, ms: saved.ms, started: 0 };
+  }
+  async function openGame(again) {
+    $("gameError").textContent = ""; toggle("retryScore", false); toggle("playAgain", false);
+    $("scores").replaceChildren(); $("board").replaceChildren();
     $("gameTitle").textContent = "Match all the pairs"; $("gameStats").textContent = "";
     try {
-      const { day, scores } = await loadGame();
-      if (scores) { showScores(scores); return; }
-      if (!game || game.day !== day) {
-        let saved = null;
-        try { saved = JSON.parse(localStorage.getItem("devJokeGame")); } catch (e) {}
-        if (!saved || saved.day !== day) saved = { turns: 0, matched: [], ms: 0 };
-        game = { day, cards: dailyCards(day), turns: saved.turns, matched: saved.matched, ms: saved.ms, started: 0 };
-      }
-      if (game.matched.length === game.cards.length) { await finishGame(); return; }
+      const { day, scores, tries } = await loadGame();
+      if (tries < 2) resume(day, tries + 1);
+      if (tries < 2 && game.matched.length === game.cards.length) { await finishGame(); return; } // finished but not saved yet
+      if (scores && !(again && tries < 2)) { showScores(scores, tries); return; }
       drawBoard();
     } catch (e) {
       console.error(e);
@@ -589,6 +600,7 @@
       $("gameError").textContent = "Couldn't load today's game. Go back and try again.";
     }
   }
+  $("playAgain").onclick = () => { scrollTo(0, 0); openGame(true); };
   $("playGame").onclick = () => {
     history.pushState("game", ""); $("family").classList.add("playing"); scrollTo(0, 0); openGame();
   };
