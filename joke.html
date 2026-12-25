@@ -271,6 +271,26 @@
     if (localStorage.getItem("jokeFamilyOk") === family) familyJokes = (JSON.parse(localStorage.getItem("jokeFamilyJokes")) || []).map(fromFamily);
   } catch (e) {}
 
+  // Event log (jokes.events): opened, saw_joke, saw_question. Starts once we know who this is.
+  // Runs in the background: if it fails, nobody notices.
+  let logging = false, logged = Promise.resolve();
+  function log(event, joke) {
+    if (!logging) return;
+    const args = { p_key: family, p_visitor: visitor, p_event: event, ...(joke && { p_joke: joke.id, p_text: joke.text }) };
+    logged = logged.then(() => call("log_event", args)).catch(console.error); // one at a time, so they stay in order
+  }
+  function startLog() {
+    logging = true;
+    log("opened");
+    log("saw_joke", current);
+  }
+  // Phones often come back to an open tab instead of reloading: after 30 minutes away, that's a new visit.
+  let leftAt = 0;
+  addEventListener("visibilitychange", () => {
+    if (document.hidden) leftAt = Date.now();
+    else if (leftAt && Date.now() - leftAt > 30 * 60 * 1000) log("opened");
+  });
+
   function show() {
     clearTimeout(advancing);
     advancing = null;
@@ -293,6 +313,7 @@
     $("reveal").classList.toggle("hidden", !next.punch);
     $("rate").classList.add("hidden");
     if (!next.punch) showRate();
+    log("saw_joke", next);
   }
 
   $("reveal").onclick = () => { $("punch").classList.remove("hidden"); $("reveal").classList.add("hidden"); showRate(); };
@@ -308,6 +329,7 @@
 
   function loadToday() { return call("today_question", { p_key: family, p_visitor: visitor }); }
 
+  let sawQuestion = null; // logged once per visit
   async function openQuestion() {
     clearTimeout(advancing); advancing = null;
     toggle("main", false); toggle("family", true); place("family");
@@ -317,6 +339,7 @@
     try {
       today = await loadToday();
       renderQuestion();
+      if (sawQuestion !== today.question) { sawQuestion = today.question; log("saw_question"); }
     } catch (e) {
       console.error(e);
       if (!today) $("qText").textContent = "";
@@ -450,6 +473,7 @@
   async function enter() {
     rememberVisitor();
     toggle("who", false); toggle("main", true); scrollTo(0, 0);
+    startLog();
     today = await loadToday().catch(() => null); // otherwise it loads with the question screen
   }
   $("imNew").onclick = () => showNew(true);
@@ -496,7 +520,7 @@
       today = await loadToday();
       const loading = loadFamilyJokes().catch(console.error); // jokes still work without these
       if (!known) { await loading; show(); } // nothing on screen yet, so the first joke can be a family one
-      if (!today.has_name) await askWho();
+      if (today.has_name) startLog(); else await askWho();
       try {
         localStorage.setItem("jokeFamily", family);
         localStorage.setItem("jokeFamilyOk", family);
